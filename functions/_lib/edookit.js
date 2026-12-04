@@ -1,4 +1,5 @@
 import { addLocalBindings, addProjectGap, gapSentence } from "./bindings.js";
+import { discard, readCapped, ResponseTooLarge } from "./body.js";
 import { createCallLog, safeUrl } from "./calls.js";
 import { secret } from "./runtime-store.js";
 import {
@@ -13,6 +14,7 @@ import {
 
 const REALM = "uuIdentityAccessCodesAuthNRealm";
 const AUTHENTICATE = "https://uuidentity.plus4u.net/uu-oidc-maing02/bb977a99f4cc4c37a2afce3fd599d0a7/authAccessCodes/authenticate";
+const MAX_PAGE = 2 * 1024 * 1024;
 
 export class EdookitError extends Error {
   constructor(code) {
@@ -76,10 +78,17 @@ class Session {
     for (let hop = 0; hop < 15; hop += 1) {
       const response = await this.send(current);
       if (response.status >= 300 && response.status < 400) {
-        current = new URL(response.headers.get("location"), current).href;
+        const location = response.headers.get("location");
+        await discard(response);
+        current = new URL(location, current).href;
         continue;
       }
-      return { url: current, status: response.status, text: await response.text() };
+      try {
+        return { url: current, status: response.status, text: await readCapped(response, MAX_PAGE) };
+      } catch (error) {
+        if (error instanceof ResponseTooLarge) throw new EdookitError("size");
+        throw error;
+      }
     }
     throw new EdookitError("login");
   }
@@ -131,8 +140,10 @@ class Session {
     });
     for (let hop = 0; hop < 12 && response.status >= 300 && response.status < 400; hop += 1) {
       current = new URL(response.headers.get("location"), current).href;
+      await discard(response);
       response = await this.send(current);
     }
+    await discard(response);
     const home = await this.follow(`${base}/`);
     if (home.text.includes("plus4ULoginButton") || !home.text.includes("lesson-entry")) {
       const note = home.text.includes("plus4ULoginButton") ? "pořád přihlašovací obrazovka" : "v odpovědi není rozvrh";

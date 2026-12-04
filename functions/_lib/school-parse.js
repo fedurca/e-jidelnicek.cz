@@ -1,5 +1,12 @@
 import { load } from "cheerio";
 
+function loadDocument(html) {
+  const source = String(html || "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "");
+  return load(source);
+}
+
 const DAY_ORDER = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"];
 const ENTRY_RE = /^(Po|Út|St|Čt|Pá|So|Ne)\s+(.+?),\s*(\d{1,2}:\d{2})\s+(.+)$/;
 const DATE_RE = /(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/;
@@ -74,7 +81,7 @@ function lessonFrom(entry) {
 }
 
 export function parseStudents(html) {
-  const $ = load(html);
+  const $ = loadDocument(html);
   const students = [];
   $("#student-switcher .student").each((_, element) => {
     const node = $(element);
@@ -88,7 +95,7 @@ export function parseStudents(html) {
 }
 
 export function parseTimetable(html) {
-  const $ = load(html);
+  const $ = loadDocument(html);
   const byStudent = {};
   const dates = [];
   $("[id^='snippet-familyTimetable-personTimetable-']").each((_, element) => {
@@ -127,7 +134,7 @@ export function parseTimetable(html) {
 }
 
 export function parsePayments(html) {
-  const $ = load(html);
+  const $ = loadDocument(html);
   const payments = [];
   $(".payments .item").each((_, element) => {
     const item = $(element);
@@ -163,7 +170,7 @@ export function parsePayments(html) {
 }
 
 export function parseMessages(html, limit = 8) {
-  const $ = load(html);
+  const $ = loadDocument(html);
   const messages = [];
   $(".item.message").each((_, element) => {
     if (messages.length >= limit) return;
@@ -193,7 +200,7 @@ export function parseMessages(html, limit = 8) {
 }
 
 export function parseGrades(html) {
-  const $ = load(html);
+  const $ = loadDocument(html);
   const summary = $(".evaluation_course_summary").first();
   if (!summary.length) return [];
   const grades = [];
@@ -227,7 +234,7 @@ export function parseGrades(html) {
 }
 
 export function parseExcused(html, limit = 8) {
-  const $ = load(html);
+  const $ = loadDocument(html);
   const table = $(".attendance_table").first();
   if (!table.length) return [];
   const rows = [];
@@ -243,7 +250,7 @@ export function parseExcused(html, limit = 8) {
 }
 
 export function parseAbsenceSummary(html) {
-  const $ = load(html);
+  const $ = loadDocument(html);
   const periods = [];
   $("h3.termHeading").each((_, element) => {
     const heading = $(element);
