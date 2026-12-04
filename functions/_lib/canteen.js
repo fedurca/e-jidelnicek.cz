@@ -1,6 +1,11 @@
+import { discard, readCapped, ResponseTooLarge } from "./body.js";
 import { pragueYmd } from "./time.js";
 
 const SERVER = "https://efood-server.altisima.cz/socket.io/";
+const MAX_BODY = 4 * 1024 * 1024;
+const FAST_POLL_MS = 200;
+const FAST_POLLS = 4;
+const MAX_POLLS = 20;
 
 export class CanteenError extends Error {}
 
@@ -26,13 +31,31 @@ function parseMessage(packet) {
   };
 }
 
+async function readBody(response) {
+  try {
+    return await readCapped(response, MAX_BODY);
+  } catch (error) {
+    if (error instanceof ResponseTooLarge) throw new CanteenError("Jídelna neodpověděla.");
+    throw error;
+  }
+}
+
 export async function withCanteen(run) {
   const opened = await fetch(`${SERVER}?EIO=4&transport=polling`, {
     headers: { Origin: "https://e-jidelnicek.cz" },
   });
-  if (!opened.ok) throw new CanteenError("Jídelna neodpověděla.");
-  const openBody = await opened.text();
-  const sid = JSON.parse(openBody.slice(1)).sid;
+  if (!opened.ok) {
+    await discard(opened);
+    throw new CanteenError("Jídelna neodpověděla.");
+  }
+  let sid = "";
+  try {
+    sid = JSON.parse((await readBody(opened)).slice(1)).sid || "";
+  } catch (error) {
+    if (error instanceof CanteenError) throw error;
+    throw new CanteenError("Jídelna neodpověděla.");
+  }
+  if (!sid) throw new CanteenError("Jídelna neodpověděla.");
   const url = (extra = "") => `${SERVER}?EIO=4&transport=polling&sid=${encodeURIComponent(sid)}${extra}`;
   let ack = 0;
 
@@ -45,27 +68,42 @@ export async function withCanteen(run) {
       },
       body: packets.join("\u001e"),
     });
+    await discard(response);
     if (!response.ok) throw new CanteenError("Jídelna neodpověděla.");
   }
 
   async function poll() {
+    const started = Date.now();
     const response = await fetch(url(`&t=${Date.now()}`), {
       headers: { Origin: "https://e-jidelnicek.cz" },
     });
-    if (!response.ok) throw new CanteenError("Jídelna neodpověděla.");
-    const packets = splitPackets(await response.text());
+    if (!response.ok) {
+      await discard(response);
+      throw new CanteenError("Jídelna neodpověděla.");
+    }
+    const packets = splitPackets(await readBody(response));
     if (packets.some((packet) => packet === "2")) await send(["3"]);
-    return packets;
+    return { packets, fast: Date.now() - started < FAST_POLL_MS };
   }
 
-  await send(["40"]);
-  const started = Date.now();
-  let connected = false;
-  while (!connected && Date.now() - started < 10000) {
-    const packets = await poll();
-    connected = packets.some((packet) => packet.startsWith("40"));
+  // Okamžité prázdné poll odpovědi (limit jídelny, noop) nesmí točit smyčku až do vypršení času.
+  async function collect(deadline, pick) {
+    let fastPolls = 0;
+    let polls = 0;
+    while (Date.now() < deadline && polls < MAX_POLLS) {
+      polls += 1;
+      const { packets, fast } = await poll();
+      const picked = pick(packets);
+      if (picked) return picked;
+      if (!fast) {
+        fastPolls = 0;
+        continue;
+      }
+      fastPolls += 1;
+      if (fastPolls >= FAST_POLLS) break;
+    }
+    throw new CanteenError("Jídelna neodpověděla.");
   }
-  if (!connected) throw new CanteenError("Jídelna neodpověděla.");
 
   async function call(event, payload, token = "", userId = null) {
     ack += 1;
@@ -75,19 +113,19 @@ export async function withCanteen(run) {
       { event, token: token || "", adminToken: null, userId, payload },
     ]);
     await send([`42${id}${body}`]);
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-      for (const packet of await poll()) {
-        const message = parseMessage(packet);
-        if (message?.type === "3" && message.id === id) {
-          return Array.isArray(message.data) ? message.data[0] : message.data;
-        }
+    const message = await collect(Date.now() + 20000, (packets) => {
+      for (const packet of packets) {
+        const parsed = parseMessage(packet);
+        if (parsed?.type === "3" && parsed.id === id) return parsed;
       }
-    }
-    throw new CanteenError("Jídelna neodpověděla.");
+      return null;
+    });
+    return Array.isArray(message.data) ? message.data[0] : message.data;
   }
 
   try {
+    await send(["40"]);
+    await collect(Date.now() + 10000, (packets) => packets.some((packet) => packet.startsWith("40")));
     return await run(call);
   } finally {
     try {

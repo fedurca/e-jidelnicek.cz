@@ -76,6 +76,14 @@ test("students keep the portal color and id", () => {
   assert.equal(students[0].color, "#3D7B21");
 });
 
+test("a closed inline script does not hide the timetable", () => {
+  const html = `<script>${"a".repeat(80_000)}<span class="lesson-entry">Po 23. 11. 2026, <span class="date_time">1:00</span> Nemá se číst</span></script>${TIMETABLE}`;
+  const { byStudent } = parseTimetable(html);
+  const subjects = byStudent["11"].days.flatMap((day) => day.lessons.map((lesson) => lesson.subject));
+  assert.ok(subjects.some((item) => item.includes("Dějepis")));
+  assert.equal(subjects.some((item) => item.includes("Nemá")), false);
+});
+
 test("timetable sorts lessons by clock time and names both children", () => {
   const { week, byStudent } = parseTimetable(TIMETABLE);
   assert.match(week, /23\. 11\./);
