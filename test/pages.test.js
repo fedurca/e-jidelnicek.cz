@@ -56,6 +56,40 @@ test("the access code opens the page and a foreign ip does not", async () => {
   assert.equal(await sessionValue("test-code"), decodeURIComponent(session.slice("obed_vstup=".length).split(";")[0]));
 });
 
+test("the access code in the url opens the page and then leaves the address", async () => {
+  const env = { ACCESS_UUID: "test-code", ALLOWED_IPS: "185.22.236.11" };
+  const headers = { "CF-Connecting-IP": "185.22.236.11" };
+  const opened = await guard({
+    request: new Request("https://zs.fedurca.net/?vstup=test-code&zprava=objednano", { headers }),
+    env,
+    next: () => new Response("ok"),
+  });
+  assert.equal(opened.status, 303);
+  assert.equal(opened.headers.get("location"), "/?zprava=objednano");
+  const session = opened.headers.getSetCookie().find((item) => item.startsWith("obed_vstup="));
+  assert.equal(await sessionValue("test-code"), decodeURIComponent(session.slice("obed_vstup=".length).split(";")[0]));
+  const again = await guard({
+    request: new Request("https://zs.fedurca.net/?kod=test-code", { headers }),
+    env,
+    next: () => new Response("ok"),
+  });
+  assert.equal(again.headers.get("location"), "/");
+  const wrong = await guard({
+    request: new Request("https://zs.fedurca.net/?vstup=jiny", { headers }),
+    env,
+    next: () => new Response("ok"),
+  });
+  assert.equal(wrong.status, 303);
+  assert.equal(wrong.headers.get("location"), "/vstup");
+  assert.equal(wrong.headers.get("set-cookie"), null);
+  const foreign = await guard({
+    request: new Request("https://zs.fedurca.net/?vstup=test-code", { headers: { "CF-Connecting-IP": "1.1.1.1" } }),
+    env,
+    next: () => new Response("ok"),
+  });
+  assert.equal(foreign.status, 403);
+});
+
 test("board keeps friday closed and monday open on thursday evening", () => {
   const child = {
     id: 7,

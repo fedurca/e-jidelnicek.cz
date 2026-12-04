@@ -1,6 +1,15 @@
-import { cookieHeader, ipAllowed, readCookies, seenIp, sessionMatches } from "./_lib/access.js";
+import { codeMatches, cookieHeader, ipAllowed, readCookies, seenIp, sessionMatches, sessionValue } from "./_lib/access.js";
 import { messagePage } from "./_lib/render.js";
 import { guardOverlay, pullRuntime, pushRuntime, rememberedPairs, secret } from "./_lib/runtime-store.js";
+
+async function accessParam(url, access) {
+  if (!access) return "";
+  for (const name of ["vstup", "kod"]) {
+    const value = url.searchParams.get(name);
+    if (value && await codeMatches(value, access)) return name;
+  }
+  return "";
+}
 
 function html(body, status = 200, extra = {}) {
   const headers = new Headers({ "content-type": "text/html; charset=utf-8", ...extra });
@@ -42,6 +51,16 @@ export async function onRequest(context) {
   if (!ipAllowed(request, accessEnv)) {
     const ip = seenIp(request) || "neznámé adresy";
     return html(messagePage("Sem to z téhle adresy nejde", `Připojení z ${ip} sem nepouštíme.`), 403);
+  }
+  const viaUrl = await accessParam(url, accessEnv.ACCESS_UUID);
+  if (viaUrl) {
+    url.searchParams.delete(viaUrl);
+    const headers = new Headers({ Location: `${url.pathname}${url.search}` });
+    headers.append("set-cookie", cookieHeader("obed_vstup", await sessionValue(accessEnv.ACCESS_UUID), {
+      secure: url.protocol === "https:",
+      maxAge: 60 * 60 * 24 * 30,
+    }));
+    return new Response(null, { status: 303, headers });
   }
   const open = url.pathname === "/vstup" || url.pathname === "/zdravi" || url.pathname === "/style.css" || url.pathname === "/favicon.svg";
   if (open || !accessEnv.ACCESS_UUID) return next();
