@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseGrades, parseMessages, parsePayments, parseStudents, parseTimetable } from "../functions/_lib/school-parse.js";
-import { schoolSection } from "../functions/_lib/school-render.js";
+import { schoolPages } from "../functions/_lib/school-render.js";
 
 const HOME = `
 <div id="student-switcher" class="students">
@@ -106,21 +106,26 @@ test("unpaid payments stay first and messages drop the quoted reply", () => {
   assert.equal(messages[0].preview, "Krátký text.");
 });
 
-test("grades and the school section escape html", () => {
+test("grades and the school pages escape html", () => {
   const grades = parseGrades(GRADES);
   assert.equal(grades[0].subject, "Matematika");
   assert.deepEqual(grades[0].marks.map((mark) => mark.value), ["1", "2"]);
   assert.deepEqual(grades[0].attendance, ["1. pololetí 26/27: 85 %"]);
-  const html = schoolSection({
+  const pages = schoolPages({
     data: {
       school: "ZŠ <test>",
       base: "https://zsmsene.edookit.net",
       week: "",
       payments: [],
-      messages: [],
+      messages: [{ title: "Ahoj <b>", sender: "", when: "", preview: "", unread: false, people: ["Nika Nováková"] }],
       children: [],
     },
   });
+  const html = Object.values(pages).join("\n");
   assert.match(html, /ZŠ &lt;test&gt;/);
+  assert.match(pages.zpravy, /Ahoj &lt;b&gt;/);
   assert.doesNotMatch(html, /ZŠ <test>/);
+  assert.ok(pages.zpravy.indexOf("kid-nika") < pages.zpravy.indexOf("kid-lily"));
+  const nika = pages.zpravy.slice(pages.zpravy.indexOf("kid-nika"), pages.zpravy.indexOf("kid-lily"));
+  assert.match(nika, /Ahoj &lt;b&gt;/);
 });
