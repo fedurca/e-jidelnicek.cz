@@ -300,9 +300,23 @@ form { margin: 8px 0 0; }
   .school-days { grid-template-columns: 1fr; }
 }
 
-.menu-toggle {
+.menu-dock {
   position: fixed;
   z-index: 50;
+  top: 0;
+  left: 0;
+  width: 118px;
+  height: 72px;
+}
+.menu-dock:hover:not(.is-dismissed),
+.menu-dock:focus-within:not(.is-dismissed),
+.menu-dock.is-pinned {
+  width: min(300px, 86vw);
+  height: 100%;
+}
+.menu-toggle {
+  position: absolute;
+  z-index: 2;
   top: 14px;
   left: 14px;
   appearance: none;
@@ -326,11 +340,11 @@ form { margin: 8px 0 0; }
 }
 .drawer-backdrop[hidden] { display: none; }
 .drawer {
-  position: fixed;
-  z-index: 40;
+  position: absolute;
+  z-index: 1;
   top: 0;
   left: 0;
-  height: 100%;
+  height: 100vh;
   width: min(300px, 86vw);
   margin: 0;
   padding: 68px 16px 22px;
@@ -341,8 +355,15 @@ form { margin: 8px 0 0; }
   display: flex;
   flex-direction: column;
   gap: 6px;
+  pointer-events: none;
 }
-.drawer.is-open { transform: translateX(0); }
+.menu-dock:hover:not(.is-dismissed) .drawer,
+.menu-dock:focus-within:not(.is-dismissed) .drawer,
+.menu-dock.is-pinned .drawer,
+.drawer.is-open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
 .drawer-kicker {
   margin: 4px 8px 8px;
   letter-spacing: 0.14em;
@@ -372,7 +393,7 @@ form { margin: 8px 0 0; }
   padding-top: 72px;
 }
 .page { display: none; }
-html:not([data-page]) .page[data-page="zpravy"],
+html:not([data-page]) .page[data-page="rozvrhy"],
 html[data-page="zpravy"] .page[data-page="zpravy"],
 html[data-page="rozvrhy"] .page[data-page="rozvrhy"],
 html[data-page="hodnoceni"] .page[data-page="hodnoceni"],
@@ -380,7 +401,8 @@ html[data-page="obedy"] .page[data-page="obedy"],
 html[data-page="platby"] .page[data-page="platby"],
 html[data-page="debug"] .page[data-page="debug"] { display: block; }
 .page-head h1 { margin: 0 0 8px; font-size: clamp(1.8rem, 4vw, 2.6rem); }
-.page-meta, .kid-meta { color: var(--muted); margin: 0 0 14px; }
+.page-meta, .kid-meta, .sync { color: var(--muted); margin: 0 0 14px; }
+.sync:empty { display: none; }
 .kids {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -398,9 +420,9 @@ html[data-page="debug"] .page[data-page="debug"] { display: block; }
   margin-bottom: 16px;
 }
 .kid h2, .kid-shared h2, .kid-other h2 { margin: 0 0 12px; font-size: 1.8rem; }
-.kid-nika { background: #e4f0fb; }
+.kid-nikola { background: #e4f0fb; }
 .kid-lily { background: #fde4ef; }
-.kid-nika h2 { color: #1d4f86; }
+.kid-nikola h2 { color: #1d4f86; }
 .kid-lily h2 { color: #a12662; }
 .kid .school-card,
 .kid .credit,
@@ -425,7 +447,7 @@ html[data-page="debug"] .page[data-page="debug"] { display: block; }
   .kids { grid-template-columns: 1fr; }
 }
 @media print {
-  .menu-toggle, .drawer, .drawer-backdrop { display: none; }
+  .menu-dock, .drawer, .drawer-backdrop { display: none; }
   .page { display: block; }
   .app { padding-top: 0; }
 }

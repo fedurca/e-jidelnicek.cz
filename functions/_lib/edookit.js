@@ -145,6 +145,7 @@ class Session {
     }
     await discard(response);
     const home = await this.follow(`${base}/`);
+    this.homeText = home.text;
     if (home.text.includes("plus4ULoginButton") || !home.text.includes("lesson-entry")) {
       const note = home.text.includes("plus4ULoginButton") ? "pořád přihlašovací obrazovka" : "v odpovědi není rozvrh";
       this.log?.add({
@@ -173,7 +174,43 @@ function labelFor(base) {
 
 const EDOOKIT_NAMES = ["EDOOKIT_ACCESS_CODE_1", "EDOOKIT_ACCESS_CODE_2", "EDOOKIT_BASE_URL"];
 
-export async function loadSchool(env, data) {
+function childShell(student, timetable) {
+  return {
+    id: student.id,
+    name: timetable?.name || student.shortName || student.name || "",
+    color: student.color || "#1c6b43",
+    days: timetable?.days || [],
+    grades: [],
+    absences: [],
+    absenceSummary: [],
+  };
+}
+
+function studentsFrom(html, byStudent) {
+  const known = new Set(Object.keys(byStudent || {}));
+  let students = parseStudents(html).filter((student) => !known.size || known.has(student.id));
+  if (!students.length && byStudent) {
+    students = Object.entries(byStudent).map(([id, item]) => ({ id, shortName: item.name, color: "#1c6b43", name: item.name }));
+  }
+  return students;
+}
+
+function pack(base, log, fields) {
+  return {
+    data: {
+      school: labelFor(base),
+      base,
+      week: "",
+      payments: [],
+      messages: [],
+      children: [],
+      ...fields,
+    },
+    calls: log.entries,
+  };
+}
+
+export async function loadSchool(env, data, part = "rozvrhy") {
   const log = createCallLog();
   addLocalBindings(env, data, log, EDOOKIT_NAMES);
   const code1 = secret(env, data, "EDOOKIT_ACCESS_CODE_1");
@@ -194,47 +231,43 @@ export async function loadSchool(env, data) {
     base = schoolBase(secret(env, data, "EDOOKIT_BASE_URL"));
     const session = new Session(log);
     await session.login(base, code1, code2);
-    const [timetableHtml, paymentsHtml, updatesHtml] = await Promise.all([
-      session.page(base, "/timetable/"),
-      session.page(base, "/payments/"),
-      session.page(base, "/overview/updates"),
-    ]);
-    const { week, byStudent } = parseTimetable(timetableHtml);
-    const known = new Set(Object.keys(byStudent));
-    let students = parseStudents(paymentsHtml).filter((student) => known.has(student.id));
-    if (!students.length) students = parseStudents(timetableHtml).filter((student) => known.has(student.id));
-    if (!students.length) {
-      students = Object.entries(byStudent).map(([id, item]) => ({ id, shortName: item.name, color: "#1c6b43", name: item.name }));
+    const home = session.homeText || "";
+    if (part === "zpravy") {
+      const updatesHtml = await session.page(base, "/overview/updates");
+      return pack(base, log, { messages: parseMessages(updatesHtml) });
     }
-    const children = [];
-    for (const student of students) {
-      const [gradesHtml, excusedHtml, statsHtml] = await Promise.all([
-        session.page(base, `/evaluation/?studentToShow=${encodeURIComponent(student.id)}`),
-        session.page(base, `/attendance/excused?studentToShow=${encodeURIComponent(student.id)}`),
-        session.page(base, `/attendance/stats?studentToShow=${encodeURIComponent(student.id)}`),
-      ]);
-      const timetable = byStudent[student.id] || { name: student.shortName, days: [] };
-      children.push({
-        id: student.id,
-        name: timetable.name || student.shortName,
-        color: student.color,
-        days: timetable.days,
-        grades: parseGrades(gradesHtml),
-        absences: parseExcused(excusedHtml),
-        absenceSummary: parseAbsenceSummary(statsHtml),
-      });
+    if (part === "platby") {
+      const paymentsHtml = await session.page(base, "/payments/");
+      return pack(base, log, { payments: parsePayments(paymentsHtml) });
     }
-    return {
-      data: {
-        school: labelFor(base),
-        base,
-        week,
-        payments: parsePayments(paymentsHtml),
-        messages: parseMessages(updatesHtml),
-        children,
-      },
-      calls: log.entries,
-    };
+    if (part === "hodnoceni") {
+      let byStudent = parseTimetable(home).byStudent;
+      let students = studentsFrom(home, byStudent);
+      if (!students.length) {
+        const timetableHtml = await session.page(base, "/timetable/");
+        byStudent = parseTimetable(timetableHtml).byStudent;
+        students = studentsFrom(timetableHtml, byStudent);
+      }
+      const children = [];
+      for (const student of students) {
+        const gradesHtml = await session.page(base, `/evaluation/?studentToShow=${encodeURIComponent(student.id)}`);
+        const excusedHtml = await session.page(base, `/attendance/excused?studentToShow=${encodeURIComponent(student.id)}`);
+        const statsHtml = await session.page(base, `/attendance/stats?studentToShow=${encodeURIComponent(student.id)}`);
+        const timetable = byStudent[student.id] || { name: student.shortName, days: [] };
+        children.push({
+          ...childShell(student, timetable),
+          grades: parseGrades(gradesHtml),
+          absences: parseExcused(excusedHtml),
+          absenceSummary: parseAbsenceSummary(statsHtml),
+        });
+      }
+      return pack(base, log, { children });
+    }
+    let parsed = parseTimetable(home);
+    if (!Object.keys(parsed.byStudent).length) parsed = parseTimetable(await session.page(base, "/timetable/"));
+    const students = studentsFrom(home, parsed.byStudent);
+    const children = students.map((student) => childShell(student, parsed.byStudent[student.id]));
+    return pack(base, log, { week: parsed.week, children });
   } catch (error) {
     if (error instanceof EdookitError && error.code === "login") {
       return { error: "Edookit přihlášení odmítl. V tabulce volání je krok, na kterém to skončilo.", calls: log.entries };
@@ -251,7 +284,7 @@ export async function loadSchool(env, data) {
       ms: 0,
       note: "načtení spadlo dřív, než přišla odpověď",
     });
-    return { error: "Školní portál se teď nepodařilo načíst. Obědy zůstávají.", calls: log.entries };
+    return { error: "Školní portál se teď nepodařilo načíst.", calls: log.entries, transient: true };
   }
 }
 

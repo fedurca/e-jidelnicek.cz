@@ -117,7 +117,7 @@ test("grades and the school pages escape html", () => {
       base: "https://zsmsene.edookit.net",
       week: "",
       payments: [],
-      messages: [{ title: "Ahoj <b>", sender: "", when: "", preview: "", unread: false, people: ["Nika Nováková"] }],
+      messages: [{ title: "Ahoj <b>", sender: "", when: "", preview: "", unread: false, people: ["Nikola Nováková"] }],
       children: [],
     },
   });
@@ -125,7 +125,7 @@ test("grades and the school pages escape html", () => {
   assert.match(html, /ZŠ &lt;test&gt;/);
   assert.match(pages.zpravy, /Ahoj &lt;b&gt;/);
   assert.doesNotMatch(html, /ZŠ <test>/);
-  assert.ok(pages.zpravy.indexOf("kid-nika") < pages.zpravy.indexOf("kid-lily"));
-  const nika = pages.zpravy.slice(pages.zpravy.indexOf("kid-nika"), pages.zpravy.indexOf("kid-lily"));
+  assert.ok(pages.zpravy.indexOf("kid-nikola") < pages.zpravy.indexOf("kid-lily"));
+  const nika = pages.zpravy.slice(pages.zpravy.indexOf("kid-nikola"), pages.zpravy.indexOf("kid-lily"));
   assert.match(nika, /Ahoj &lt;b&gt;/);
 });
