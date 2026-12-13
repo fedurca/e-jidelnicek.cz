@@ -22,13 +22,20 @@ function paymentCard(item) {
 }
 
 function scheduleBody(child) {
-  const days = child.days.length
-    ? `<div class="school-days">${child.days.map((day) => `<section class="school-day${day.today ? " is-today" : ""}">
-        <h3>${esc(day.day)} <span>${esc(day.date)}${day.today ? " · dnes" : ""}</span></h3>
-        ${day.lessons.map((lesson) => `<p><time>${esc(lesson.time)}</time> ${esc(lesson.subject)}</p>`).join("")}
-      </section>`).join("")}</div>`
-    : `<p class="school-meta">Rozvrh pro tento týden se nepodařilo přečíst.</p>`;
-  return `<p class="kid-meta">${esc(child.name)}</p>${days}`;
+  if (!child.days.length) {
+    return `<p class="kid-meta">${esc(child.name)}</p><p class="school-meta">Rozvrh pro tento týden se nepodařilo přečíst.</p>`;
+  }
+  const rows = child.days.map((day) => day.lessons.map((lesson, index) => `<tr${day.today ? ' class="is-today"' : ""}>
+        ${index === 0 ? `<th rowspan="${day.lessons.length}" scope="rowgroup"><span class="weekday">${esc(day.day)}</span><span class="daynum">${esc(day.date)}${day.today ? " · dnes" : ""}</span></th>` : ""}
+        <td>${esc(lesson.time)}</td>
+        <td>${esc(lesson.end || "")}</td>
+        <td>${esc(lesson.subject)}</td>
+      </tr>`).join("")).join("");
+  return `<p class="kid-meta">${esc(child.name)}</p>
+    <div class="table-scroll"><table class="timetable">
+      <thead><tr><th>Den</th><th>Začátek</th><th>Konec</th><th>Hodina</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
 }
 
 function gradesBody(child, base) {
@@ -92,6 +99,10 @@ function problemText(school) {
   return "";
 }
 
+function counted(html, count) {
+  return `<div data-pending="${Number(count) || 0}">${html}</div>`;
+}
+
 function pageMeta(data) {
   const bits = [data.school, data.week].filter(Boolean);
   return bits.length ? `<p class="page-meta">${bits.map((bit) => esc(bit)).join(" · ")}</p>` : "";
@@ -100,9 +111,16 @@ function pageMeta(data) {
 export function schoolPages(school, { build = "" } = {}) {
   const calls = renderCalls(school?.calls);
   const problem = problemText(school);
-  const debug = `${build ? `<p class="page-meta">Nasazení ${esc(build)}</p>` : ""}${school?.data ? "" : problem}${calls || `<p class="school-meta">Žádné volání.</p>`}`;
+  const failedCalls = (school?.calls || []).filter((entry) => entry.ok === false).length;
+  const debug = counted(`${build ? `<p class="page-meta">Nasazení ${esc(build)}</p>` : ""}${school?.data ? "" : problem}${calls || `<p class="school-meta">Žádné volání.</p>`}`, failedCalls);
   if (!school?.data) {
-    return { zpravy: problem, rozvrhy: problem, hodnoceni: problem, platby: problem, debug };
+    return {
+      zpravy: counted(problem, 0),
+      rozvrhy: counted(problem, 0),
+      hodnoceni: counted(problem, 0),
+      platby: counted(problem, 0),
+      debug,
+    };
   }
   const data = school.data;
   const meta = pageMeta(data);
@@ -113,11 +131,15 @@ export function schoolPages(school, { build = "" } = {}) {
   const due = data.payments.some((item) => item.unpaid)
     ? ""
     : `<p class="school-meta">Nic nevisí k zaplacení.</p>`;
+  const unread = data.messages.filter((message) => message.unread).length;
+  const cancelled = data.children.reduce((sum, child) => sum + child.days.reduce((daySum, day) => daySum + day.lessons.filter((lesson) => lesson.cancelled).length, 0), 0);
+  const openAbsences = data.children.reduce((sum, child) => sum + child.absences.filter((absence) => !absence.reason).length, 0);
+  const unpaid = data.payments.filter((item) => item.unpaid).length;
   return {
-    zpravy: `${meta}<p class="school-head"><a href="${esc(data.base)}/overview/updates">Schránka v Edookitu</a></p>${kidColumns(messages)}`,
-    rozvrhy: `${meta}${kidColumns(schedules)}`,
-    hodnoceni: `${meta}${kidColumns(grades)}`,
-    platby: `${meta}<p class="school-head"><a href="${esc(data.base)}/payments/">Otevřít v Edookitu</a></p>${due}${kidColumns(payments)}`,
+    zpravy: counted(`${meta}<p class="school-head"><a href="${esc(data.base)}/overview/updates">Schránka v Edookitu</a></p>${kidColumns(messages)}`, unread),
+    rozvrhy: counted(`${meta}${kidColumns(schedules)}`, cancelled),
+    hodnoceni: counted(`${meta}${kidColumns(grades)}`, openAbsences),
+    platby: counted(`${meta}<p class="school-head"><a href="${esc(data.base)}/payments/">Otevřít v Edookitu</a></p>${due}${kidColumns(payments)}`, unpaid),
     debug,
   };
 }

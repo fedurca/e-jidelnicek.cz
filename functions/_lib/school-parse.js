@@ -45,13 +45,23 @@ function minutes(value) {
   return Number(hour) * 60 + Number(minute);
 }
 
+function clockPlus(value, add) {
+  const total = minutes(value) + add;
+  const hour = Math.floor(total / 60) % 24;
+  const minute = ((total % 60) + 60) % 60;
+  return `${hour}:${String(minute).padStart(2, "0")}`;
+}
+
 function lessonFrom(entry) {
   const $ = entry;
-  const time = text($.find(".date_time").first());
-  if (!time) return null;
   const marker = $.find(".date-today, .date-yesterday, .date-tomorrow").first();
   let parsed = marker.length ? parseDate(marker.attr("title") || "") : null;
   const raw = text($);
+  const clocks = [...raw.matchAll(/\d{1,2}:\d{2}/g)].map((match) => match[0]);
+  const unique = clocks.filter((value, index, all) => all.indexOf(value) === index);
+  const time = text($.find(".date_time").first()) || unique[0];
+  if (!time) return null;
+  const end = unique.find((value) => value !== time) || clockPlus(time, 45);
   if (!parsed) {
     const match = ENTRY_RE.exec(raw);
     parsed = match ? parseDate(match[2]) : null;
@@ -65,7 +75,7 @@ function lessonFrom(entry) {
     }
   }
   subject = subject.replace(DATE_RE, "").replace(/^[\s,]+/, "");
-  if (subject.startsWith(time)) subject = subject.slice(time.length).replace(/^[\s,]+/, "");
+  subject = subject.replace(/^\d{1,2}:\d{2}(?:\s*[–—-]\s*\d{1,2}:\d{2})?(?:\s+\d{1,2}:\d{2})?\s*/, "");
   subject = subject.replace(/^[\s,]+|[\s,]+$/g, "");
   if (!subject) return null;
   const classes = String($.attr("class") || "");
@@ -74,6 +84,7 @@ function lessonFrom(entry) {
     date: czechDate(parsed, true),
     sort: stamp(parsed),
     time,
+    end,
     subject,
     cancelled: subject.includes("Zrušeno") || classes.includes("cancelled"),
     today: marker.length > 0 && String(marker.attr("class") || "").includes("date-today"),
@@ -145,8 +156,8 @@ export function parsePayments(html) {
     const amount = text(item.find(".column.c4.desktop .amount").first()) || text(item.find(".amount").first());
     const children = [];
     item.find(".dots .dot").each((__, dot) => {
-      const label = clean($(dot).attr("title") || text($(dot)));
-      if (label && !children.includes(label)) children.push(label);
+      const label = clean($(dot).attr("title") || "");
+      if (label.length > 1 && !children.includes(label)) children.push(label);
     });
     const details = [];
     item.find("table tr").each((__, row) => {
@@ -165,8 +176,23 @@ export function parsePayments(html) {
       details,
     });
   });
-  payments.sort((a, b) => Number(b.unpaid) - Number(a.unpaid) || a.title.localeCompare(b.title, "cs"));
-  return payments;
+  const merged = new Map();
+  for (const item of payments) {
+    const symbol = item.details.find((detail) => /variabil/i.test(detail.label))?.value || "";
+    const key = symbol
+      ? `vs:${symbol}`
+      : `row:${item.title}|${item.amount}|${item.due}|${item.status}|${[...item.children].sort().join("|")}`;
+    const previous = merged.get(key);
+    if (!previous) {
+      merged.set(key, item);
+      continue;
+    }
+    for (const name of item.children) {
+      if (!previous.children.includes(name)) previous.children.push(name);
+    }
+    if (item.unpaid) previous.unpaid = true;
+  }
+  return [...merged.values()].sort((a, b) => Number(b.unpaid) - Number(a.unpaid) || a.title.localeCompare(b.title, "cs"));
 }
 
 export function parseMessages(html, limit = 8) {

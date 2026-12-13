@@ -89,6 +89,7 @@ test("timetable sorts lessons by clock time and names both children", () => {
   assert.match(week, /23\. 11\./);
   assert.equal(byStudent["11"].name, "Anna Nováková 6.B");
   assert.equal(byStudent["11"].days[0].lessons[0].time, "7:25");
+  assert.equal(byStudent["11"].days[0].lessons[0].end, "8:10");
   assert.equal(byStudent["22"].days[0].lessons[0].cancelled, true);
   assert.equal(byStudent["22"].days[1].today, true);
   assert.equal(byStudent["22"].days[1].day, "Čt");
@@ -100,6 +101,15 @@ test("unpaid payments stay first and messages drop the quoted reply", () => {
   assert.deepEqual(payments[0].children, ["Beata Nováková"]);
   assert.equal(payments[0].details[0].value, "142900");
   assert.equal(payments[1].unpaid, false);
+  const doubled = `${PAYMENTS}<div class="payments"><div class="item">
+    <div class="dots"><div class="dot" title="Anna Nováková">A</div><div class="dot" title="Beata Nováková">B</div></div>
+    <div class="column c1"><div class="heading"><div class="text">Kroužek</div></div></div>
+    <div class="column c4 desktop"><div class="amount">500 Kč</div></div>
+    <table><tr><th>Variabilní symbol:</th><td>142900</td></tr></table>
+  </div></div>`;
+  const once = parsePayments(doubled).filter((item) => item.details.some((detail) => detail.value === "142900"));
+  assert.equal(once.length, 1);
+  assert.deepEqual(once[0].children.sort(), ["Anna Nováková", "Beata Nováková"]);
   const messages = parseMessages(MESSAGES);
   assert.equal(messages[0].title, "Omluva z TV");
   assert.equal(messages[0].unread, true);

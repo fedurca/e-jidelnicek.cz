@@ -59,8 +59,10 @@ test("the shell waits for one section and Nikola stays on the left", () => {
     }],
   }, "abc", "");
   for (const label of ["Zprávy", "Rozvrhy", "Hodnocení", "Obědy", "Platby", "Debug info"]) {
-    assert.match(shell, new RegExp(`>${label}<`));
+    assert.match(shell, new RegExp(`>${label} <span class="badge"`));
   }
+  assert.ok(html.indexOf("lunch-overview") < html.indexOf("Aktualizováno"));
+  assert.match(html, /oba/);
   const lunches = html;
   assert.ok(lunches.indexOf("kid-nikola") < lunches.indexOf("kid-lily"));
   const nika = lunches.slice(lunches.indexOf("kid-nikola"), lunches.indexOf("kid-lily"));

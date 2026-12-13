@@ -219,20 +219,25 @@ form { margin: 8px 0 0; }
   .open-list a { grid-template-columns: 1fr; gap: 2px; }
   .open-list .btn { align-self: start; }
   .week-head { flex-direction: column; align-items: start; }
-  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  table, tbody, tr, th, td { display: block; width: auto; }
-  tbody tr {
+  table:not(.timetable):not(.lunch-overview):not(.debug) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table:not(.timetable):not(.lunch-overview):not(.debug),
+  table:not(.timetable):not(.lunch-overview):not(.debug) tbody,
+  table:not(.timetable):not(.lunch-overview):not(.debug) tr,
+  table:not(.timetable):not(.lunch-overview):not(.debug) th,
+  table:not(.timetable):not(.lunch-overview):not(.debug) td { display: block; width: auto; }
+  table:not(.timetable):not(.lunch-overview):not(.debug) tbody tr {
     margin: 0 0 12px;
     border: 1px solid var(--line);
     border-radius: 16px;
     overflow: hidden;
   }
-  tbody th, tbody td {
+  table:not(.timetable):not(.lunch-overview):not(.debug) tbody th,
+  table:not(.timetable):not(.lunch-overview):not(.debug) tbody td {
     border: 0;
     border-radius: 0;
   }
-  tbody td { border-top: 1px solid var(--line); }
-  tbody td::before {
+  table:not(.timetable):not(.lunch-overview):not(.debug) tbody td { border-top: 1px solid var(--line); }
+  table:not(.timetable):not(.lunch-overview):not(.debug) tbody td::before {
     content: attr(data-child);
     display: block;
     margin-bottom: 6px;
@@ -386,6 +391,19 @@ form { margin: 8px 0 0; }
   cursor: pointer;
 }
 .drawer-link[aria-current="page"] { background: #17352c; color: #f7f1e6; }
+.badge {
+  display: inline-block;
+  min-width: 1.3rem;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e7b089;
+  color: #1c2822;
+  font-size: 0.82rem;
+  text-align: center;
+}
+.badge:empty { display: none; }
+.drawer-link[aria-current="page"] .badge { background: #f7f1e6; color: #17352c; }
 .drawer-away { margin-top: auto; color: var(--muted); font-weight: 520; }
 .app {
   width: min(1120px, calc(100% - 32px));
@@ -442,6 +460,14 @@ html[data-page="debug"] .page[data-page="debug"] { display: block; }
 .day-card .weekday { display: inline; font-size: 1.15rem; }
 .day-card .daynum, .day-card .today-mark { display: inline; }
 .kid-week .range { margin: 0 0 10px; }
+.timetable, .lunch-overview { border-spacing: 0; }
+.timetable th, .timetable td, .lunch-overview th, .lunch-overview td {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px;
+}
+.timetable thead th, .lunch-overview thead th { border-bottom: 1px solid var(--line); }
+.lunch-overview tr.is-both th, .lunch-overview tr.is-both td { background: #e7f6ee; }
+.timetable tr.is-today th, .timetable tr.is-today td { background: #fff8ee; }
 .school-head { margin: 0 0 12px; }
 @media (max-width: 800px) {
   .kids { grid-template-columns: 1fr; }
