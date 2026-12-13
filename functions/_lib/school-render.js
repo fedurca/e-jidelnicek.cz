@@ -60,11 +60,11 @@ function messageCard(message) {
 }
 
 function bucketsFor(items, namesOf, render) {
-  const buckets = { nika: "", lily: "", other: "", shared: "" };
+  const buckets = { nikola: "", lily: "", other: "", shared: "" };
   for (const item of items) {
     const side = childSide(...namesOf(item));
     const html = render(item);
-    if (side === "nika") buckets.nika += html;
+    if (side === "nikola") buckets.nikola += html;
     else if (side === "lily") buckets.lily += html;
     else if (side === "both") buckets.shared += html;
     else buckets.shared += html;
@@ -73,11 +73,11 @@ function bucketsFor(items, namesOf, render) {
 }
 
 function childBuckets(children, render) {
-  const buckets = { nika: "", lily: "", other: "" };
+  const buckets = { nikola: "", lily: "", other: "" };
   for (const child of children) {
     const side = childSide(child.name);
     const html = render(child);
-    if (side === "nika" || side === "lily") buckets[side] += html;
+    if (side === "nikola" || side === "lily") buckets[side] += html;
     else buckets.other += `<article class="kid-block"><h2>${esc(child.name)}</h2>${html}</article>`;
   }
   return buckets;

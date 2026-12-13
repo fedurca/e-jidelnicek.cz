@@ -1,5 +1,4 @@
 import { childSide, kidColumns } from "./kids.js";
-import { schoolPages } from "./school-render.js";
 
 const PROBLEMS = {
   uzavreno: "Tahle objednávka už není otevřená. Stránka ukazuje aktuální stav.",
@@ -93,7 +92,7 @@ const PAGE_BOOT = `<script>
   (function () {
     var pages = ["zpravy", "rozvrhy", "hodnoceni", "obedy", "platby", "debug"];
     var hash = (location.hash || "").replace(/^#/, "");
-    var page = pages.indexOf(hash) >= 0 ? hash : (location.search.indexOf("zprava=") >= 0 ? "obedy" : "zpravy");
+    var page = pages.indexOf(hash) >= 0 ? hash : (location.search.indexOf("zprava=") >= 0 ? "obedy" : "rozvrhy");
     document.documentElement.dataset.page = page;
   })();
 </script>`;
@@ -144,11 +143,11 @@ function lunchPage(board, csrf) {
   if (board.empty) {
     return `<section class="panel"><h2>U účtu nejsou žádné děti</h2><p>V e-Jídelníčku k tomuto e-mailu není přidaný strávník.</p></section>`;
   }
-  const buckets = { nika: "", lily: "", other: "" };
+  const buckets = { nikola: "", lily: "", other: "" };
   for (const child of board.children) {
     const side = childSide(child.given_name, child.full_name);
     const html = lunchChild(child, board, csrf);
-    if (side === "nika" || side === "lily") buckets[side] += html;
+    if (side === "nikola" || side === "lily") buckets[side] += html;
     else buckets.other += `<article class="kid-block"><h2>${esc(child.given_name)}</h2>${html}</article>`;
   }
   const meta = [board.canteen_name, board.updated_label ? `Aktualizováno ${board.updated_label}` : ""].filter(Boolean);
@@ -158,71 +157,85 @@ function lunchPage(board, csrf) {
     ${kidColumns(buckets)}`;
 }
 
-export function boardPage(board, { csrf, flash = "", school = null } = {}) {
-  const schoolView = schoolPages(school, { build: BUILD });
-  const sections = {
-    ...schoolView,
-    obedy: `${flash ? `<p class="flash flash-${flash.startsWith("chyba:") ? "bad" : "ok"}" role="status">${esc(flash.replace(/^chyba:/, ""))}</p>` : ""}${lunchPage(board, csrf)}`,
-  };
+export function obedyFragment(board, csrf, flash = "") {
+  const note = flash
+    ? `<p class="flash flash-${flash.startsWith("chyba:") ? "bad" : "ok"}" role="status">${esc(flash.replace(/^chyba:/, ""))}</p>`
+    : "";
+  return `${note}${lunchPage(board, csrf)}`;
+}
+
+export function shellPage() {
   const nav = PAGES.map(([id, label]) => `<button type="button" class="drawer-link" data-page="${id}">${label}</button>`).join("");
   const pages = PAGES.map(([id, label]) => `<section class="page" id="page-${id}" data-page="${id}">
-      <header class="page-head"><h1>${label}</h1></header>
-      ${sections[id] || ""}
+      <header class="page-head"><h1>${label}</h1><p class="sync" role="status"></p></header>
+      <div class="slot" id="slot-${id}"></div>
     </section>`).join("");
-  return page("Škola a obědy", `<button type="button" class="menu-toggle" aria-expanded="false" aria-controls="drawer">Menu</button>
+  return page("Škola a obědy", `<div class="menu-dock">
+      <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="drawer">Menu</button>
+      <nav id="drawer" class="drawer" aria-label="Stránky" inert>
+        <p class="drawer-kicker">Přehled</p>
+        ${nav}
+        <a class="drawer-link drawer-away" href="/hesla">Uložit hesla</a>
+      </nav>
+    </div>
     <div class="drawer-backdrop" hidden></div>
-    <nav id="drawer" class="drawer" aria-label="Stránky" inert>
-      <p class="drawer-kicker">Přehled</p>
-      ${nav}
-      <a class="drawer-link drawer-away" href="/hesla">Uložit hesla</a>
-    </nav>
     <main class="app">
       ${pages}
     </main>
     <script>
       (function () {
         var root = document.documentElement;
+        var dock = document.querySelector(".menu-dock");
         var toggle = document.querySelector(".menu-toggle");
         var drawer = document.getElementById("drawer");
         var backdrop = document.querySelector(".drawer-backdrop");
+        var coarse = window.matchMedia("(pointer: coarse)").matches;
         var pages = ["zpravy", "rozvrhy", "hodnoceni", "obedy", "platby", "debug"];
-        function show(page, focusToggle) {
-          if (pages.indexOf(page) < 0) page = "zpravy";
-          root.dataset.page = page;
-          drawer.querySelectorAll("[data-page]").forEach(function (link) {
-            if (link.dataset.page === page) link.setAttribute("aria-current", "page");
-            else link.removeAttribute("aria-current");
-          });
-          if (location.hash.replace(/^#/, "") !== page) history.replaceState(null, "", "#" + page);
-          closeDrawer(focusToggle);
-        }
-        function openDrawer() {
+        function reveal() {
           drawer.classList.add("is-open");
           drawer.removeAttribute("inert");
-          backdrop.hidden = false;
           toggle.setAttribute("aria-expanded", "true");
-          var current = drawer.querySelector("[aria-current='page']") || drawer.querySelector("[data-page]");
-          if (current) current.focus();
         }
         function closeDrawer(focusToggle) {
+          dock.classList.add("is-dismissed");
+          dock.classList.remove("is-pinned");
           drawer.classList.remove("is-open");
           drawer.setAttribute("inert", "");
           backdrop.hidden = true;
           toggle.setAttribute("aria-expanded", "false");
           if (focusToggle) toggle.focus();
         }
+        dock.addEventListener("mouseenter", function () {
+          dock.classList.remove("is-dismissed");
+          reveal();
+        });
+        dock.addEventListener("mouseleave", function () {
+          dock.classList.remove("is-dismissed");
+          if (dock.classList.contains("is-pinned")) return;
+          if (dock.contains(document.activeElement)) return;
+          drawer.classList.remove("is-open");
+          drawer.setAttribute("inert", "");
+          toggle.setAttribute("aria-expanded", "false");
+        });
         toggle.addEventListener("click", function () {
-          if (drawer.classList.contains("is-open")) closeDrawer(false);
-          else openDrawer();
+          if (!coarse) return;
+          if (dock.classList.contains("is-pinned")) closeDrawer(false);
+          else {
+            dock.classList.add("is-pinned");
+            dock.classList.remove("is-dismissed");
+            backdrop.hidden = false;
+            reveal();
+          }
         });
         backdrop.addEventListener("click", function () { closeDrawer(true); });
         drawer.addEventListener("click", function (event) {
           var button = event.target.closest("[data-page]");
           if (!button) return;
-          show(button.dataset.page, true);
+          if (document.activeElement && dock.contains(document.activeElement)) document.activeElement.blur();
+          show(button.dataset.page, false);
         });
         document.addEventListener("keydown", function (event) {
-          if (event.key === "Escape" && drawer.classList.contains("is-open")) closeDrawer(true);
+          if (event.key === "Escape" && (drawer.classList.contains("is-open") || dock.matches(":hover") || dock.classList.contains("is-pinned"))) closeDrawer(true);
         });
         window.addEventListener("hashchange", function () {
           var hash = location.hash.replace(/^#/, "");
@@ -235,7 +248,111 @@ export function boardPage(board, { csrf, flash = "", school = null } = {}) {
             if (button) button.disabled = true;
           });
         });
-        show(root.dataset.page || "zpravy", false);
+        var QUIET = 180000;
+        var RETRY = 8000;
+        var RETRY_MAX = 60000;
+        var state = {};
+        function slotOf(page) { return document.getElementById("slot-" + page); }
+        function syncOf(page) { return document.querySelector("#page-" + page + " .sync"); }
+        function bindForms(rootNode) {
+          rootNode.querySelectorAll("form[data-confirm]").forEach(function (form) {
+            if (form.dataset.bound) return;
+            form.dataset.bound = "1";
+            form.addEventListener("submit", function (event) {
+              if (!window.confirm(form.dataset.confirm)) { event.preventDefault(); return; }
+              var button = form.querySelector("button");
+              if (button) button.disabled = true;
+            });
+          });
+        }
+        function remember(page) {
+          return state[page] || (state[page] = { status: "idle", at: 0, wait: RETRY, timer: 0 });
+        }
+        function clearTimer(page) {
+          var item = state[page];
+          if (item && item.timer) { clearTimeout(item.timer); item.timer = 0; }
+        }
+        function load(page) {
+          var item = remember(page);
+          if (item.status === "loading") return;
+          clearTimer(page);
+          item.status = "loading";
+          var slot = slotOf(page);
+          var sync = syncOf(page);
+          var fresh = slot.dataset.ready !== "1";
+          if (sync) sync.textContent = fresh ? "Načítám…" : "Kontroluji změny…";
+          var query = page === "obedy" ? location.search : "";
+          fetch("/cast/" + page + query, { headers: { accept: "text/html" }, cache: "no-store" })
+            .then(function (response) {
+              return response.text().then(function (html) {
+                if (!response.ok) {
+                  var failed = new Error("sync");
+                  failed.html = html;
+                  throw failed;
+                }
+                return html;
+              });
+            })
+            .then(function (html) {
+              item.status = "ok";
+              item.at = Date.now();
+              item.wait = RETRY;
+              slot.dataset.ready = "1";
+              slot.innerHTML = html;
+              bindForms(slot);
+              if (sync) sync.textContent = "";
+              if (root.dataset.page === page) armQuiet(page);
+            })
+            .catch(function (error) {
+              item.status = "error";
+              item.at = Date.now();
+              if (fresh) slot.innerHTML = error.html || '<p class="school-meta">Teď se to nepodařilo načíst.</p>';
+              if (sync) sync.textContent = "Nepodařilo se načíst. Zkusím to znovu.";
+              armRetry(page);
+              item.wait = Math.min(item.wait * 2, RETRY_MAX);
+            });
+        }
+        function armRetry(page) {
+          var item = remember(page);
+          clearTimer(page);
+          item.timer = setTimeout(function () {
+            item.timer = 0;
+            if (root.dataset.page === page) load(page);
+          }, item.wait);
+        }
+        function armQuiet(page) {
+          var item = remember(page);
+          clearTimer(page);
+          item.timer = setTimeout(function () {
+            item.timer = 0;
+            if (root.dataset.page !== page || item.status !== "ok") return;
+            if (Date.now() - item.at < QUIET) return;
+            load(page);
+          }, QUIET);
+        }
+        function ensure(page) {
+          var item = remember(page);
+          if (item.status === "loading") return;
+          if (item.status === "error") return;
+          if (item.status === "ok" && Date.now() - item.at < QUIET) return;
+          load(page);
+        }
+        function show(page, focusToggle) {
+          if (pages.indexOf(page) < 0) page = "rozvrhy";
+          pages.forEach(function (id) { if (id !== page) clearTimer(id); });
+          root.dataset.page = page;
+          drawer.querySelectorAll("[data-page]").forEach(function (link) {
+            if (link.dataset.page === page) link.setAttribute("aria-current", "page");
+            else link.removeAttribute("aria-current");
+          });
+          if (location.hash.replace(/^#/, "") !== page) history.replaceState(null, "", "#" + page);
+          closeDrawer(focusToggle);
+          ensure(page);
+          var current = remember(page);
+          if (current.status === "ok") armQuiet(page);
+          if (current.status === "error") armRetry(page);
+        };
+        show(root.dataset.page || "rozvrhy", false);
       })();
     </script>`, PAGE_BOOT);
 }
