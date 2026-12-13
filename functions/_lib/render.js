@@ -151,21 +151,46 @@ function lunchPage(board, csrf) {
     else buckets.other += `<article class="kid-block"><h2>${esc(child.given_name)}</h2>${html}</article>`;
   }
   const meta = [board.canteen_name, board.updated_label ? `Aktualizováno ${board.updated_label}` : ""].filter(Boolean);
-  return `${meta.length ? `<p class="page-meta">${meta.map((bit) => esc(bit)).join(" · ")}</p>` : ""}
+  const tail = `${meta.length ? `<p class="page-meta">${meta.map((bit) => esc(bit)).join(" · ")}</p>` : ""}
     ${board.rule ? `<p class="rule">${esc(board.rule)}</p>` : ""}
-    <p class="school-meta">Údaje i objednávky jdou rovnou do e-Jídelníčku. Zrušení i změna platí, jen dokud je jídelna pustí.</p>
-    ${kidColumns(buckets)}`;
+    <p class="school-meta">Údaje i objednávky jdou rovnou do e-Jídelníčku. Zrušení i změna platí, jen dokud je jídelna pustí.</p>`;
+  return `${lunchOverview(board)}${kidColumns(buckets)}${tail}`;
+}
+
+function hasLunch(cell) {
+  return cell?.tone === "ordered";
+}
+
+function lunchOverview(board) {
+  const nikola = board.children.find((child) => childSide(child.given_name, child.full_name) === "nikola");
+  const lily = board.children.find((child) => childSide(child.given_name, child.full_name) === "lily");
+  const rows = board.weeks.flatMap((week) => week.rows.map((row) => {
+    const nikolaCell = nikola ? row.cells.find((cell) => cell.visitor_id === nikola.visitor_id) : null;
+    const lilyCell = lily ? row.cells.find((cell) => cell.visitor_id === lily.visitor_id) : null;
+    const nikolaHas = hasLunch(nikolaCell);
+    const lilyHas = hasLunch(lilyCell);
+    return `<tr class="${nikolaHas && lilyHas ? "is-both" : ""}">
+      <th scope="row">${esc(row.weekday)} ${esc(row.day_label)}</th>
+      <td>${nikolaHas ? "má" : "nemá"}</td>
+      <td>${lilyHas ? "má" : "nemá"}</td>
+      <td>${nikolaHas && lilyHas ? "oba" : ""}</td>
+    </tr>`;
+  })).join("");
+  return `<div class="table-scroll"><table class="lunch-overview">
+    <thead><tr><th>Den</th><th>Nikola</th><th>Lily</th><th>Oba</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
 }
 
 export function obedyFragment(board, csrf, flash = "") {
   const note = flash
     ? `<p class="flash flash-${flash.startsWith("chyba:") ? "bad" : "ok"}" role="status">${esc(flash.replace(/^chyba:/, ""))}</p>`
     : "";
-  return `${note}${lunchPage(board, csrf)}`;
+  return `<div data-pending="${board.still_open?.length || 0}">${note}${lunchPage(board, csrf)}</div>`;
 }
 
 export function shellPage() {
-  const nav = PAGES.map(([id, label]) => `<button type="button" class="drawer-link" data-page="${id}">${label}</button>`).join("");
+  const nav = PAGES.map(([id, label]) => `<button type="button" class="drawer-link" data-page="${id}">${label} <span class="badge" data-badge="${id}"></span></button>`).join("");
   const pages = PAGES.map(([id, label]) => `<section class="page" id="page-${id}" data-page="${id}">
       <header class="page-head"><h1>${label}</h1><p class="sync" role="status"></p></header>
       <div class="slot" id="slot-${id}"></div>
@@ -300,6 +325,9 @@ export function shellPage() {
               slot.dataset.ready = "1";
               slot.innerHTML = html;
               bindForms(slot);
+              var pending = slot.querySelector("[data-pending]");
+              var badge = drawer.querySelector('[data-badge="' + page + '"]');
+              if (badge) badge.textContent = pending ? pending.getAttribute("data-pending") : "0";
               if (sync) sync.textContent = "";
               if (root.dataset.page === page) armQuiet(page);
             })
