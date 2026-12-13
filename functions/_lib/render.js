@@ -169,12 +169,8 @@ function lunchOverview(board) {
     const lilyCell = lily ? row.cells.find((cell) => cell.visitor_id === lily.visitor_id) : null;
     const nikolaHas = hasLunch(nikolaCell);
     const lilyHas = hasLunch(lilyCell);
-    return `<tr class="${nikolaHas && lilyHas ? "is-both" : ""}">
-      <th scope="row">${esc(row.weekday)} ${esc(row.day_label)}</th>
-      <td>${nikolaHas ? "má" : "nemá"}</td>
-      <td>${lilyHas ? "má" : "nemá"}</td>
-      <td>${nikolaHas && lilyHas ? "oba" : ""}</td>
-    </tr>`;
+    const tone = nikolaHas && lilyHas ? "is-both" : nikolaHas ? "is-nikola" : lilyHas ? "is-lily" : "is-none";
+    return `<tr class="${tone}"><th scope="row">${esc(row.weekday)} ${esc(row.day_label)}</th><td>${nikolaHas ? "má" : "nemá"}</td><td>${lilyHas ? "má" : "nemá"}</td><td>${nikolaHas && lilyHas ? "oba" : ""}</td></tr>`;
   })).join("");
   return `<div class="table-scroll"><table class="lunch-overview">
     <thead><tr><th>Den</th><th>Nikola</th><th>Lily</th><th>Oba</th></tr></thead>

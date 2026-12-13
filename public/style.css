@@ -466,6 +466,9 @@ html[data-page="debug"] .page[data-page="debug"] { display: block; }
   padding: 8px 10px;
 }
 .timetable thead th, .lunch-overview thead th { border-bottom: 1px solid var(--line); }
+.lunch-overview tr.is-none th, .lunch-overview tr.is-none td { background: #fff; }
+.lunch-overview tr.is-lily th, .lunch-overview tr.is-lily td { background: #fde4ef; }
+.lunch-overview tr.is-nikola th, .lunch-overview tr.is-nikola td { background: #e4f0fb; }
 .lunch-overview tr.is-both th, .lunch-overview tr.is-both td { background: #e7f6ee; }
 .timetable tr.is-today th, .timetable tr.is-today td { background: #fff8ee; }
 .school-head { margin: 0 0 12px; }
